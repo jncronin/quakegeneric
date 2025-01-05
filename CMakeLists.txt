@@ -2,13 +2,13 @@
 # project
 cmake_minimum_required(VERSION 3.3)
 project(quakegeneric DESCRIPTION "portable quake" HOMEPAGE_URL https://github.com/erysdren/quakegeneric LANGUAGES C VERSION 1.0.9)
-set(CMAKE_BUILD_TYPE Release)
+#set(CMAKE_BUILD_TYPE Release)
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED TRUE)
 
 # compile options
-add_compile_options(-m32 -std=gnu99)
-add_link_options(-m32)
+add_compile_options(-std=gnu99)
+#add_link_options()
 
 # tinycc
 if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
@@ -79,7 +79,9 @@ set(QUAKEGENERIC_SOURCES
 	${PROJECT_SOURCE_DIR}/source/r_vars.c
 	${PROJECT_SOURCE_DIR}/source/sbar.c
 	${PROJECT_SOURCE_DIR}/source/screen.c
-	${PROJECT_SOURCE_DIR}/source/snd_null.c
+	${PROJECT_SOURCE_DIR}/source/snd_dma.c
+	${PROJECT_SOURCE_DIR}/source/snd_mix.c
+	${PROJECT_SOURCE_DIR}/source/snd_mem.c
 	${PROJECT_SOURCE_DIR}/source/sv_main.c
 	${PROJECT_SOURCE_DIR}/source/sv_move.c
 	${PROJECT_SOURCE_DIR}/source/sv_phys.c
@@ -95,3 +97,21 @@ set(QUAKEGENERIC_SOURCES
 
 # library
 add_library(quakegeneric STATIC ${QUAKEGENERIC_SOURCES})
+
+add_executable(quakeg)
+find_package(SDL2 REQUIRED)
+
+target_sources(quakeg
+	PRIVATE
+		${PROJECT_SOURCE_DIR}/source/quakegeneric_gk.c
+)
+
+
+target_link_libraries(quakeg
+	PRIVATE
+		SDL2::SDL2-static
+		quakegeneric
+)
+
+include(CPack)
+install(TARGETS quakeg)
