@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <SDL.h>
 #include <stdint.h>
 #include <gk.h>
+#include <_gk_gpu.h>
 
 SDL_Window *window;
 SDL_Renderer *renderer;
@@ -46,12 +47,6 @@ static SDL_Joystick *joystick;
 void QG_Init(void)
 {
 	SDL_Init(SDL_INIT_EVERYTHING);
-	window = SDL_CreateWindow("Quake", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, QUAKEGENERIC_RES_X, QUAKEGENERIC_RES_Y, SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_MAXIMIZED);
-	SDL_SetWindowMinimumSize(window, QUAKEGENERIC_RES_X, QUAKEGENERIC_RES_Y);
-	renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE | SDL_RENDERER_PRESENTVSYNC);
-	SDL_RenderSetLogicalSize(renderer, QUAKEGENERIC_RES_X, QUAKEGENERIC_RES_Y);
-	texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, QUAKEGENERIC_RES_X, QUAKEGENERIC_RES_Y);
-	rgbpixels = malloc(QUAKEGENERIC_RES_X * QUAKEGENERIC_RES_Y * sizeof(uint32_t));
 
 	SDL_SetRelativeMouseMode(SDL_TRUE);
 
@@ -264,35 +259,54 @@ void QG_Quit(void)
 
 void QG_DrawFrame(void *pixels)
 {
-	// convert pixels
-	for (int i = 0; i < QUAKEGENERIC_RES_X * QUAKEGENERIC_RES_Y; i++)
-	{
-		uint8_t pixel = ((uint8_t *)pixels)[i];
-		uint8_t *entry = &((uint8_t *)pal)[pixel * 3];
-		rgbpixels[i] = ARGB(*(entry), *(entry + 1), *(entry + 2), 255);
-	}
-
-	// blit
-	SDL_UpdateTexture(texture, NULL, rgbpixels, QUAKEGENERIC_RES_X * sizeof(uint32_t));
-	SDL_RenderClear(renderer);
-	SDL_RenderCopy(renderer, texture, NULL, NULL);
-	SDL_RenderPresent(renderer);
+	struct gpu_message gmsgs[3];
+	gmsgs[0].dest_addr = 0;
+	gmsgs[0].dest_pf = 0;
+	gmsgs[0].dw = QUAKEGENERIC_RES_X;
+	gmsgs[0].dh = QUAKEGENERIC_RES_Y;
+	gmsgs[0].dx = 0;
+	gmsgs[0].dy = 0;
+	gmsgs[0].dp = 0;
+	gmsgs[0].sx = 0;
+	gmsgs[0].sy = 0;
+	gmsgs[0].w = QUAKEGENERIC_RES_X;
+	gmsgs[0].h = QUAKEGENERIC_RES_Y;
+	gmsgs[0].sp = QUAKEGENERIC_RES_X;
+	gmsgs[0].src_addr_color = (uint32_t)(uintptr_t)pixels;
+	gmsgs[0].src_pf = GK_PIXELFORMAT_L8;
+	gmsgs[0].type = BlitImageNoBlend;
+	gmsgs[1].dest_addr = 0;
+	gmsgs[1].src_addr_color = 0;
+	gmsgs[1].type = FlipBuffers;
+	gmsgs[2].dest_addr = 0;
+	gmsgs[2].type = SignalThread;
+	GK_GPUEnqueueMessages(gmsgs, 3);
 }
 
 void QG_SetPalette(unsigned char palette[768])
 {
-	SDL_memcpy(pal, palette, 768);
+	// build an argb palette
+	static uint32_t ap[256];
+	for(int i = 0; i < 256; i++)
+	{
+		ap[i] = ARGB(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2], 255);
+	}
+	struct gpu_message gmsg;
+	gmsg.src_addr_color = (uint32_t)(uintptr_t)ap;
+	gmsg.w = 256;
+	gmsg.type = SetBlitPalette;
+	GK_GPUEnqueueMessages(&gmsg, 1);
 }
 
 int main(int argc, char *argv[])
 {
-	double oldtime, newtime;
+	uint64_t oldtime, newtime;
 	int running = 1;
 	int button;
 
 	QG_Create(argc, argv);
 
-	oldtime = (double)SDL_GetPerformanceCounter() / SDL_GetPerformanceFrequency() - 0.1;
+	oldtime = GK_GetCurUs();
 	while (running)
 	{
 		// poll events
@@ -346,8 +360,8 @@ int main(int argc, char *argv[])
 		}
 
 		// Run the frame at the correct duration.
-		newtime = (double)SDL_GetPerformanceCounter() / SDL_GetPerformanceFrequency();
-		QG_Tick(newtime - oldtime);
+		newtime = GK_GetCurUs();
+		QG_Tick((double)(newtime - oldtime)/1000000.0);
 		oldtime = newtime;
 	}
 
@@ -373,8 +387,8 @@ qboolean SNDDMA_Init(void)
 		shm->samplepos = 0;
 		shm->splitbuffer = 0;
 
-		fprintf(stderr, "init: samples: %d, channels: %d, samplebits: %d, speed: %d\n",
-			shm->samples, shm->channels, shm->samplebits, shm->speed);
+		//fprintf(stderr, "init: samples: %d, channels: %d, samplebits: %d, speed: %d\n",
+		//	shm->samples, shm->channels, shm->samplebits, shm->speed);
 
 		GK_AudioEnable(1);
 
@@ -388,7 +402,7 @@ int SNDDMA_GetDMAPos(void)
 	size_t pos_bytes;
 	GK_AudioGetBufferPos(NULL, NULL, NULL, &pos_bytes, NULL, NULL, NULL);
 	shm->samplepos = (int)pos_bytes / (shm->samplebits / 8);
-	fprintf(stderr, "dmapos: %d\n", shm->samplepos);
+	//fprintf(stderr, "dmapos: %d\n", shm->samplepos);
 	return shm->samplepos;
 }
 
