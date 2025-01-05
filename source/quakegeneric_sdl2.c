@@ -351,6 +351,8 @@ int main(int argc, char *argv[])
 
 #include "quakedef.h"
 static Uint64 snd_start;
+static Uint64 last_sample_submitted = 0;
+static Uint64 samples_to_submit = 0;
 
 qboolean SNDDMA_Init(void)
 {
@@ -362,7 +364,7 @@ qboolean SNDDMA_Init(void)
 	want.channels = 2;
 	want.format = AUDIO_S16SYS;
 	want.freq = 11025;
-	want.samples = 1024;
+	want.samples = 512;
 
 
 	sdl_ret = SDL_OpenAudio(&want, &got);
@@ -378,7 +380,7 @@ qboolean SNDDMA_Init(void)
 		shm->splitbuffer = 0;
 		shm->speed = got.freq;
 
-		fprintf(stderr, "init: buffer size: %u, samples: %u\n", got.size, got.samples);
+		//fprintf(stderr, "init: buffer size: %u, samples: %u\n", got.size, shm->samples);
 
 		snd_start = SDL_GetPerformanceCounter();
 		SDL_PauseAudio(0);
@@ -396,11 +398,17 @@ int SNDDMA_GetDMAPos(void)
 	Uint64 diff_time = (diff * shm->speed * shm->channels) /
 		SDL_GetPerformanceFrequency();
 
+	if(shm->channels == 2)
+		diff_time &= ~1ULL;
+
+	samples_to_submit = diff_time - last_sample_submitted;
+	last_sample_submitted = diff_time;
+
 	shm->samplepos = (int)(diff_time % (shm->samples));
 
-	fprintf(stderr, "diff: %lu, freq: %lu, samplepos: %d\n", diff,
-		SDL_GetPerformanceFrequency(),
-		shm->samplepos);
+	//fprintf(stderr, "diff: %lu, freq: %lu, samplepos: %d\n", diff,
+	//	SDL_GetPerformanceFrequency(),
+	//	shm->samplepos);
 
 	return shm->samplepos;
 }
@@ -412,6 +420,18 @@ void SNDDMA_Shutdown(void)
 
 void SNDDMA_Submit(void)
 {
-	fprintf(stderr, "queue: %u\n", shm->samples * shm->samplebits/8);
-	SDL_QueueAudio(1, shm->buffer, shm->samples * shm->samplebits/8);
+	//fprintf(stderr, "queue: %u, samples_to_submit: %lu\n", shm->samples * shm->samplebits/8, samples_to_submit);
+
+	unsigned int buf_samp_ptr = (unsigned int)(last_sample_submitted % shm->samples);
+	unsigned int n_samps = samples_to_submit;
+
+	unsigned int n_samps_1 = (shm->samples - buf_samp_ptr) > n_samps ? n_samps : (shm->samples - buf_samp_ptr);
+	unsigned int n_samps_2 = n_samps - n_samps_1;
+
+	SDL_QueueAudio(1, &shm->buffer[buf_samp_ptr * shm->samplebits/8], n_samps_1 * shm->samplebits/8);
+	if(n_samps_2)
+	{
+		SDL_QueueAudio(1, shm->buffer, n_samps_2 * shm->samplebits/8);
+	}
+	//fprintf(stderr, "total queued: %u\n", SDL_GetQueuedAudioSize(1));
 }
