@@ -428,6 +428,8 @@ void SNDDMA_Submit(void)
 
 	unsigned int buf_samp_ptr = (unsigned int)(last_sample_submitted % shm->samples);
 	unsigned int n_samps = samples_to_submit;
+	if(n_samps > shm->samples)
+		n_samps = shm->samples;
 
 	unsigned int n_samps_1 = (shm->samples - buf_samp_ptr) > n_samps ? n_samps : (shm->samples - buf_samp_ptr);
 	unsigned int n_samps_2 = n_samps - n_samps_1;
