@@ -362,7 +362,7 @@ qboolean SNDDMA_Init(void)
 	want.channels = 2;
 	want.format = AUDIO_S16SYS;
 	want.freq = 11025;
-	want.samples = 512;
+	want.samples = 1024;
 
 
 	sdl_ret = SDL_OpenAudio(&want, &got);
@@ -373,10 +373,12 @@ qboolean SNDDMA_Init(void)
 		shm->channels = got.channels;
 		shm->samplebits = SDL_AUDIO_BITSIZE(got.format);
 		shm->samplepos = 0;
-		shm->samples = got.samples;
+		shm->samples = got.size / (shm->samplebits / 8);
 		shm->submission_chunk = 1;
 		shm->splitbuffer = 0;
 		shm->speed = got.freq;
+
+		fprintf(stderr, "init: buffer size: %u, samples: %u\n", got.size, got.samples);
 
 		snd_start = SDL_GetPerformanceCounter();
 		SDL_PauseAudio(0);
@@ -394,7 +396,11 @@ int SNDDMA_GetDMAPos(void)
 	Uint64 diff_time = (diff * shm->speed * shm->channels) /
 		SDL_GetPerformanceFrequency();
 
-	shm->samplepos = (int)(diff_time % (shm->samples * shm->channels));
+	shm->samplepos = (int)(diff_time % (shm->samples));
+
+	fprintf(stderr, "diff: %lu, freq: %lu, samplepos: %d\n", diff,
+		SDL_GetPerformanceFrequency(),
+		shm->samplepos);
 
 	return shm->samplepos;
 }
@@ -406,5 +412,6 @@ void SNDDMA_Shutdown(void)
 
 void SNDDMA_Submit(void)
 {
-	SDL_QueueAudio(0, shm->buffer, shm->samples * shm->channels * shm->samplebits/8);
+	fprintf(stderr, "queue: %u\n", shm->samples * shm->samplebits/8);
+	SDL_QueueAudio(1, shm->buffer, shm->samples * shm->samplebits/8);
 }
