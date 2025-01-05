@@ -348,3 +348,63 @@ int main(int argc, char *argv[])
 
 	return 0;
 }
+
+#include "quakedef.h"
+static Uint64 snd_start;
+
+qboolean SNDDMA_Init(void)
+{
+	SDL_AudioSpec want, got;
+	int sdl_ret;
+
+	memset(&want, 0, sizeof(want));
+	want.callback = NULL;
+	want.channels = 2;
+	want.format = AUDIO_S16SYS;
+	want.freq = 11025;
+	want.samples = 512;
+
+
+	sdl_ret = SDL_OpenAudio(&want, &got);
+	if(sdl_ret == 0)
+	{
+		shm = &sn;
+		shm->buffer = malloc(got.size);
+		shm->channels = got.channels;
+		shm->samplebits = SDL_AUDIO_BITSIZE(got.format);
+		shm->samplepos = 0;
+		shm->samples = got.samples;
+		shm->submission_chunk = 1;
+		shm->splitbuffer = 0;
+		shm->speed = got.freq;
+
+		snd_start = SDL_GetPerformanceCounter();
+		SDL_PauseAudio(0);
+
+		return 1;
+	}
+	return 0;
+}
+
+int SNDDMA_GetDMAPos(void)
+{
+	Uint64 diff = SDL_GetPerformanceCounter() -
+		snd_start;
+
+	Uint64 diff_time = (diff * shm->speed * shm->channels) /
+		SDL_GetPerformanceFrequency();
+
+	shm->samplepos = (int)(diff_time % (shm->samples * shm->channels));
+
+	return shm->samplepos;
+}
+
+void SNDDMA_Shutdown(void)
+{
+
+}
+
+void SNDDMA_Submit(void)
+{
+	SDL_QueueAudio(0, shm->buffer, shm->samples * shm->channels * shm->samplebits/8);
+}
