@@ -23,7 +23,7 @@ endif()
 
 # sources
 set(QUAKEGENERIC_SOURCES
-	${PROJECT_SOURCE_DIR}/source/cd_null.c
+	#${PROJECT_SOURCE_DIR}/source/cd_null.c
 	${PROJECT_SOURCE_DIR}/source/chase.c
 	${PROJECT_SOURCE_DIR}/source/cl_demo.c
 	${PROJECT_SOURCE_DIR}/source/cl_input.c
@@ -98,6 +98,25 @@ set(QUAKEGENERIC_SOURCES
 # library
 add_library(quakegeneric STATIC ${QUAKEGENERIC_SOURCES})
 
+add_library(nogg STATIC)
+file(GLOB NOGG_SOURCES CONFIGURE_DEPENDS
+	${PROJECT_SOURCE_DIR}/libnogg-1.16/src/*/*.c
+)
+target_sources(nogg
+	PRIVATE
+		${NOGG_SOURCES})
+target_compile_definitions(nogg
+	PRIVATE
+		USE_STDIO=1
+		USE_LOOKUP_TABLES=1
+		VERSION="1.16"
+)
+target_include_directories(nogg
+	PUBLIC
+		${PROJECT_SOURCE_DIR}/libnogg-1.16
+)
+
+
 add_executable(quakeg)
 find_package(SDL2 REQUIRED)
 
@@ -111,6 +130,7 @@ target_link_libraries(quakeg
 	PRIVATE
 		SDL2::SDL2-static
 		quakegeneric
+		nogg
 )
 
 include(CPack)
