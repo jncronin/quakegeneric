@@ -29,7 +29,7 @@ viddef_t	vid;				// global video state
 #define	BASEWIDTH	320
 #define	BASEHEIGHT	240
 
-byte	vid_buffer[BASEWIDTH*BASEHEIGHT];
+byte	vid_buffer[BASEWIDTH*BASEHEIGHT+CACHE_SIZE];
 short	zbuffer[BASEWIDTH*BASEHEIGHT];
 byte	*surfcache;
 size_t	surfcache_size;
@@ -54,7 +54,7 @@ void	VID_Init (unsigned char *palette)
 	vid.numpages = 1;
 	vid.colormap = host_colormap;
 	vid.fullbright = 256 - LittleLong (*((int *)vid.colormap + 2048));
-	vid.buffer = vid.conbuffer = vid_buffer;
+	vid.buffer = vid.conbuffer = (pixel_t *)(((uintptr_t)vid_buffer + (CACHE_SIZE-1)) & ~(CACHE_SIZE-1));
 	vid.rowbytes = vid.conrowbytes = BASEWIDTH;
 	
 	d_pzbuffer = zbuffer;
