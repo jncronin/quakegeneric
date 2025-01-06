@@ -460,3 +460,113 @@ void SNDDMA_Submit(void)
 	n_samps_submitted += (Uint64)n_samps;
 	//fprintf(stderr, "total queued: %u\n", SDL_GetQueuedAudioSize(1));
 }
+
+/* called to output "count" stereo samples of cd audio at the shm->speed sample rate into
+	outbuf.  Need to volume adjust and then "mix" with outbuf (i.e. just add to it) */
+void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf)
+{
+	static int curp = 0;
+	double a440_period = (double)shm->speed / 440.0;
+
+	for(int i = 0; i < count; i++, curp++)
+	{
+		// just a sine wave for now, period of A440
+		double omega = fmod((double)curp, a440_period);
+		double amp = sin(omega);
+		int oval = (int)(amp * 32768.0);
+
+		outbuf[i].left += oval;
+		outbuf[i].right += oval;
+	}	
+}
+
+#include "include/nogg.h"
+
+static int cur_track = -1;
+qboolean is_playing = false;
+qboolean is_looping = false;
+vorbis_t *vctx = NULL;
+
+
+int CDAudio_Init(void)
+{
+	fprintf(stderr, "CDAudio_Init\n");
+	return 0;
+}
+
+void CDAudio_Play(byte track, qboolean looping)
+{
+	fprintf(stderr, "CDAudio_Play(%u, %u)\n", (unsigned int)track, (unsigned int)looping);
+	if(track == cur_track)
+	{
+		is_playing = true;
+		is_looping = looping;
+		return;
+	}
+
+	if(vctx)
+	{
+		vorbis_close(vctx);
+		vctx = NULL;
+		is_playing = false;
+	}
+	if(is_playing)
+	{
+		is_playing = false;
+	}
+
+	// load id1/music/track%d.ogg
+	char fname[256];
+	snprintf(fname, 255, "id1/music/track%02u.ogg", (unsigned int)track);
+	fname[255] = 0;
+
+	vorbis_error_t verr;
+	vctx = vorbis_open_file(fname, VORBIS_OPTION_READ_INT16_ONLY, &verr);
+	if(!vctx)
+	{
+		fprintf(stderr, "CDAudio_Play: couldn't open %s: %d\n", fname, (int)verr);
+		return;
+	}
+
+	is_playing = true;
+	cur_track = track;
+
+	fprintf(stderr, "CDAudio_Play: loaded %s\n", fname);
+}
+
+void CDAudio_Stop(void)
+{
+	fprintf(stderr, "CDAudio_Stop\n");
+	is_playing = false;
+	// TODO
+}
+
+void CDAudio_Pause(void)
+{
+	fprintf(stderr, "CDAudio_Pause\n");
+	is_playing = false;
+	// TODO
+}
+
+void CDAudio_Resume(void)
+{
+	fprintf(stderr, "CDAudio_Resume\n");
+	// TODO
+}
+
+void CDAudio_Shutdown(void)
+{
+	fprintf(stderr, "CDAudio_Shutdown\n");
+
+	if(vctx)
+	{
+		vorbis_close(vctx);
+		vctx = NULL;
+		is_playing = false;
+	}
+}
+
+void CDAudio_Update(void)
+{
+	//fprintf(stderr, "CDAudio_Update\n");
+}
