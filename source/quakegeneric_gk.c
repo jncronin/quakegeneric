@@ -41,7 +41,7 @@ static int keybuffer_len;  // number of keys in the buffer
 static int keybuffer_start;  // index of next item to be read
 
 static int mouse_x, mouse_y;
-static float joy_axes[QUAKEGENERIC_JOY_MAX_AXES];
+static float joy_axes[QUAKEGENERIC_JOY_MAX_AXES] = { 0 };
 static SDL_Joystick *joystick;
 
 void QG_Init(void)
@@ -236,6 +236,14 @@ int QG_GetKey(int *down, int *key)
 
 void QG_GetJoyAxes(float *axes)
 {
+	// needs to be -1.0f, 1.0f
+	int x, y, r, u;
+	GK_GetJoystickAxes(&x, &y);
+	GK_GetTiltAxes(&r, &u);
+	joy_axes[QUAKEGENERIC_JOY_AXIS_X] = (float)x / 32768.0f;
+	joy_axes[QUAKEGENERIC_JOY_AXIS_Y] = (float)y / 32768.0f;
+	joy_axes[QUAKEGENERIC_JOY_AXIS_R] = (float)r / 32768.0f;
+	joy_axes[QUAKEGENERIC_JOY_AXIS_U] = (float)u / 32768.0f;
 	memcpy(axes, joy_axes, sizeof(joy_axes));
 }
 
