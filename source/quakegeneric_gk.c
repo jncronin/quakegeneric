@@ -554,22 +554,21 @@ void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf)
 		}
 		//fprintf(stderr, "count: %d, chan: %d, skip: %d, to_read: %d\n", count, chan, skip, to_read);
 		vorbis_error_t verr = VORBIS_NO_ERROR;
-		int nread = vorbis_read_int16(vctx, vbuf, to_read, &verr);
-		for(int i = 0; i < nread; i += (skip * chan), outp++, count--)
+		// vorbis_read_int16() expects (and returns) len in terms of multiples of stereo samples
+		int nread = vorbis_read_int16(vctx, vbuf, to_read/chan, &verr);
+		for(int i = 0; i < nread*chan; i += (skip * chan), outp++, count--)
 		{
 			if(!count) break;
 			
 			int lchan = (int)vbuf[i];
 			int rchan = chan >= 2 ? (int)vbuf[i+1] : lchan;
 
-			//lchan *= 4;
-			//rchan *= 4;
+			lchan *= 2;
+			rchan *= 2;
 
-			//outbuf[outp].left += lchan;
-			//outbuf[outp].right += rchan;
-
-			outbuf[outp].left = lchan *2;
-			outbuf[outp].right = rchan *2;
+			// attenuate the sound effects a little
+			outbuf[outp].left = (outbuf[outp].left * 10 + lchan * 16) / 16;
+			outbuf[outp].right = (outbuf[outp].right * 10 + rchan * 16) / 16;
 		}
 		if(verr == VORBIS_ERROR_STREAM_END)
 		{
