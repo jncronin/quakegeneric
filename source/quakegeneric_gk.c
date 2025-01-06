@@ -259,28 +259,36 @@ void QG_Quit(void)
 
 void QG_DrawFrame(void *pixels)
 {
-	struct gpu_message gmsgs[3];
-	gmsgs[0].dest_addr = 0;
-	gmsgs[0].dest_pf = 0;
-	gmsgs[0].dw = QUAKEGENERIC_RES_X;
-	gmsgs[0].dh = QUAKEGENERIC_RES_Y;
+	struct gpu_message gmsgs[4];
+	gmsgs[0].dest_addr = (uint32_t)(uintptr_t)pixels;
 	gmsgs[0].dx = 0;
 	gmsgs[0].dy = 0;
-	gmsgs[0].dp = 0;
-	gmsgs[0].sx = 0;
-	gmsgs[0].sy = 0;
-	gmsgs[0].w = QUAKEGENERIC_RES_X;
-	gmsgs[0].h = QUAKEGENERIC_RES_Y;
-	gmsgs[0].sp = QUAKEGENERIC_RES_X;
-	gmsgs[0].src_addr_color = (uint32_t)(uintptr_t)pixels;
-	gmsgs[0].src_pf = GK_PIXELFORMAT_L8;
-	gmsgs[0].type = BlitImageNoBlend;
+	gmsgs[0].dest_pf = GK_PIXELFORMAT_L8;
+	gmsgs[0].dw = QUAKEGENERIC_RES_X;
+	gmsgs[0].dh = QUAKEGENERIC_RES_Y;
+	gmsgs[0].dp = QUAKEGENERIC_RES_X;
+	gmsgs[0].type = CleanCache;
 	gmsgs[1].dest_addr = 0;
-	gmsgs[1].src_addr_color = 0;
-	gmsgs[1].type = FlipBuffers;
+	gmsgs[1].dest_pf = 0;
+	gmsgs[1].dw = QUAKEGENERIC_RES_X;
+	gmsgs[1].dh = QUAKEGENERIC_RES_Y;
+	gmsgs[1].dx = 0;
+	gmsgs[1].dy = 0;
+	gmsgs[1].dp = 0;
+	gmsgs[1].sx = 0;
+	gmsgs[1].sy = 0;
+	gmsgs[1].w = QUAKEGENERIC_RES_X;
+	gmsgs[1].h = QUAKEGENERIC_RES_Y;
+	gmsgs[1].sp = QUAKEGENERIC_RES_X;
+	gmsgs[1].src_addr_color = (uint32_t)(uintptr_t)pixels;
+	gmsgs[1].src_pf = GK_PIXELFORMAT_L8;
+	gmsgs[1].type = BlitImageNoBlend;
 	gmsgs[2].dest_addr = 0;
-	gmsgs[2].type = SignalThread;
-	GK_GPUEnqueueMessages(gmsgs, 3);
+	gmsgs[2].src_addr_color = 0;
+	gmsgs[2].type = FlipBuffers;
+	gmsgs[3].dest_addr = 0;
+	gmsgs[3].type = SignalThread;
+	GK_GPUEnqueueMessages(gmsgs, 4);
 }
 
 void QG_SetPalette(unsigned char palette[768])
@@ -291,11 +299,13 @@ void QG_SetPalette(unsigned char palette[768])
 	{
 		ap[i] = ARGB(palette[i * 3], palette[i * 3 + 1], palette[i * 3 + 2], 255);
 	}
-	struct gpu_message gmsg;
-	gmsg.src_addr_color = (uint32_t)(uintptr_t)ap;
-	gmsg.w = 256;
-	gmsg.type = SetBlitPalette;
-	GK_GPUEnqueueMessages(&gmsg, 1);
+	struct gpu_message gmsgs[2];
+	gmsgs[0].src_addr_color = (uint32_t)(uintptr_t)ap;
+	gmsgs[0].w = 256;
+	gmsgs[0].type = SetBlitPalette;
+	gmsgs[1].dest_addr = 0;
+	gmsgs[1].type = SignalThread;
+	GK_GPUEnqueueMessages(gmsgs, 1);
 }
 
 int main(int argc, char *argv[])
@@ -361,7 +371,8 @@ int main(int argc, char *argv[])
 
 		// Run the frame at the correct duration.
 		newtime = GK_GetCurUs();
-		QG_Tick((double)(newtime - oldtime)/1000000.0);
+		double tick_time = (double)(newtime - oldtime)/1000000.0;
+		QG_Tick(tick_time);
 		oldtime = newtime;
 	}
 
