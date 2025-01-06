@@ -7,8 +7,8 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED TRUE)
 
 # compile options
-add_compile_options(-m32 -std=gnu99)
-add_link_options(-m32)
+add_compile_options(-std=gnu99 -g)
+add_link_options()
 
 # tinycc
 if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
@@ -23,7 +23,7 @@ endif()
 
 # sources
 set(QUAKEGENERIC_SOURCES
-	${PROJECT_SOURCE_DIR}/source/cd_null.c
+	#${PROJECT_SOURCE_DIR}/source/cd_null.c
 	${PROJECT_SOURCE_DIR}/source/chase.c
 	${PROJECT_SOURCE_DIR}/source/cl_demo.c
 	${PROJECT_SOURCE_DIR}/source/cl_input.c
@@ -79,7 +79,10 @@ set(QUAKEGENERIC_SOURCES
 	${PROJECT_SOURCE_DIR}/source/r_vars.c
 	${PROJECT_SOURCE_DIR}/source/sbar.c
 	${PROJECT_SOURCE_DIR}/source/screen.c
-	${PROJECT_SOURCE_DIR}/source/snd_null.c
+	#${PROJECT_SOURCE_DIR}/source/snd_null.c
+	${PROJECT_SOURCE_DIR}/source/snd_dma.c
+	${PROJECT_SOURCE_DIR}/source/snd_mix.c
+	${PROJECT_SOURCE_DIR}/source/snd_mem.c
 	${PROJECT_SOURCE_DIR}/source/sv_main.c
 	${PROJECT_SOURCE_DIR}/source/sv_move.c
 	${PROJECT_SOURCE_DIR}/source/sv_phys.c
@@ -95,3 +98,38 @@ set(QUAKEGENERIC_SOURCES
 
 # library
 add_library(quakegeneric STATIC ${QUAKEGENERIC_SOURCES})
+
+add_library(nogg STATIC)
+file(GLOB NOGG_SOURCES CONFIGURE_DEPENDS
+	${PROJECT_SOURCE_DIR}/libnogg-1.16/src/*/*.c
+)
+target_sources(nogg
+	PRIVATE
+		${NOGG_SOURCES})
+target_compile_definitions(nogg
+	PRIVATE
+		USE_STDIO=1
+		USE_LOOKUP_TABLES=1
+		VERSION="1.16"
+)
+target_include_directories(nogg
+	PUBLIC
+		${PROJECT_SOURCE_DIR}/libnogg-1.16
+)
+
+
+add_executable(quakeg)
+find_package(SDL2 REQUIRED)
+
+target_sources(quakeg
+	PRIVATE
+		${PROJECT_SOURCE_DIR}/source/quakegeneric_sdl2.c
+)
+
+
+target_link_libraries(quakeg
+	PRIVATE
+		SDL2::SDL2-static
+		quakegeneric
+		nogg
+)
