@@ -278,8 +278,8 @@ void QG_DrawFrame(void *pixels)
 	gmsgs[0].type = CleanCache;
 	gmsgs[1].dest_addr = 0;
 	gmsgs[1].dest_pf = 0;
-	gmsgs[1].dw = QUAKEGENERIC_RES_X;
-	gmsgs[1].dh = QUAKEGENERIC_RES_Y;
+	gmsgs[1].dw = 0;
+	gmsgs[1].dh = 0;
 	gmsgs[1].dx = 0;
 	gmsgs[1].dy = 0;
 	gmsgs[1].dp = 0;
