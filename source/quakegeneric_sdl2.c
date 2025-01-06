@@ -355,8 +355,8 @@ int main(int argc, char *argv[])
 
 #include "quakedef.h"
 static Uint64 snd_start;
-static Uint64 last_sample_submitted = 0;
 static Uint64 samples_to_submit = 0;
+static Uint64 n_samps_submitted = 0;
 
 qboolean SNDDMA_Init(void)
 {
@@ -394,21 +394,18 @@ qboolean SNDDMA_Init(void)
 	return 0;
 }
 
+/* This needs to return the current playback position in a sound ring buffer in terms of
+	mono samples.
+   SDL doesn't provide a direct way to get this, but does let us know how many queued
+    bytes are still waiting to be played.  Therefore by knowning the total number of
+	samples we have submitted, we can calculate how many have actually been played and
+	then mod this by the buffer size (in samples). */
 int SNDDMA_GetDMAPos(void)
 {
-	Uint64 diff = SDL_GetPerformanceCounter() -
-		snd_start;
+	Uint64 samples_pending = SDL_GetQueuedAudioSize(1) / (shm->samplebits/2);
+	Uint64 processed_samples = n_samps_submitted - samples_pending;
 
-	Uint64 diff_time = (diff * shm->speed * shm->channels) /
-		SDL_GetPerformanceFrequency();
-
-	if(shm->channels == 2)
-		diff_time &= ~1ULL;
-
-	samples_to_submit = diff_time - last_sample_submitted;
-	last_sample_submitted = diff_time;
-
-	shm->samplepos = (int)(diff_time % (shm->samples));
+	shm->samplepos = processed_samples % shm->samples;
 
 	//fprintf(stderr, "diff: %lu, freq: %lu, samplepos: %d\n", diff,
 	//	SDL_GetPerformanceFrequency(),
@@ -419,15 +416,33 @@ int SNDDMA_GetDMAPos(void)
 
 void SNDDMA_Shutdown(void)
 {
-
+	if(shm)
+	{
+		SDL_CloseAudio();
+	}
 }
 
+/* This is called every frame.  shm->samples points to a ring buffer which QG keeps filling.  We
+	need to submit samples from this buffer to SDL however it is not clear exactly how much has
+	been written to the buffer in the meantime.  Instead, we submit however many samples _should_
+	have been filled in the preceeding frame. */
 void SNDDMA_Submit(void)
 {
 	//fprintf(stderr, "queue: %u, samples_to_submit: %lu\n", shm->samples * shm->samplebits/8, samples_to_submit);
 
-	unsigned int buf_samp_ptr = (unsigned int)(last_sample_submitted % shm->samples);
-	unsigned int n_samps = samples_to_submit;
+	static Uint64 last_time = 0;
+	if(last_time == 0)
+	{
+		last_time = SDL_GetPerformanceCounter();
+		return;
+	}
+	Uint64 now_time = SDL_GetPerformanceCounter();
+
+	double telapsed = (double)(now_time - last_time) / (double)SDL_GetPerformanceFrequency();
+	unsigned int n_samps = (unsigned int)(telapsed * (double)shm->speed * (double)shm->channels);
+	last_time = now_time;
+
+	unsigned int buf_samp_ptr = (unsigned int)(n_samps_submitted % shm->samples);
 	if(n_samps > shm->samples)
 		n_samps = shm->samples;
 
@@ -439,5 +454,9 @@ void SNDDMA_Submit(void)
 	{
 		SDL_QueueAudio(1, shm->buffer, n_samps_2 * shm->samplebits/8);
 	}
+
+	//fprintf(stderr, "queue %u at %u (telapsed = %f)\n", n_samps, buf_samp_ptr, telapsed);
+
+	n_samps_submitted += (Uint64)n_samps;
 	//fprintf(stderr, "total queued: %u\n", SDL_GetQueuedAudioSize(1));
 }
