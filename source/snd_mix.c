@@ -257,6 +257,7 @@ CHANNEL MIXING
 
 void SND_PaintChannelFrom8 (channel_t *ch, sfxcache_t *sc, int endtime);
 void SND_PaintChannelFrom16 (channel_t *ch, sfxcache_t *sc, int endtime);
+void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf);
 
 void S_PaintChannels(int endtime)
 {
@@ -278,28 +279,39 @@ void S_PaintChannels(int endtime)
 
 	// paint in the channels.
 		ch = channels;
-		for (i=0; i<total_channels ; i++, ch++)
+		for (i=0; i<=total_channels ; i++, ch++)	/* i==total_channels means paint cd audio instead */
 		{
-			if (!ch->sfx)
-				continue;
-			if (!ch->leftvol && !ch->rightvol)
-				continue;
-			sc = S_LoadSound (ch->sfx);
-			if (!sc)
-				continue;
+			if(i<total_channels)
+			{
+				// normal channel
+				if (!ch->sfx)
+					continue;
+				if (!ch->leftvol && !ch->rightvol)
+					continue;
+				sc = S_LoadSound (ch->sfx);
+				if (!sc)
+					continue;
+			}
+			else
+			{
+				// cd channel
+				sc = NULL;
+			}
 
 			ltime = paintedtime;
 
 			while (ltime < end)
 			{	// paint up to end
-				if (ch->end < end)
+				if (sc && ch->end < end)
 					count = ch->end - ltime;
 				else
 					count = end - ltime;
 
 				if (count > 0)
 				{	
-					if (sc->width == 1)
+					if(!sc)
+						CD_PaintChannelFrom16(count, paintbuffer);
+					else if (sc->width == 1)
 						SND_PaintChannelFrom8(ch, sc, count);
 					else
 						SND_PaintChannelFrom16(ch, sc, count);
@@ -308,7 +320,7 @@ void S_PaintChannels(int endtime)
 				}
 
 			// if at end of loop, restart
-				if (ltime >= ch->end)
+				if (sc && ltime >= ch->end)
 				{
 					if (sc->loopstart >= 0)
 					{

@@ -461,25 +461,6 @@ void SNDDMA_Submit(void)
 	//fprintf(stderr, "total queued: %u\n", SDL_GetQueuedAudioSize(1));
 }
 
-/* called to output "count" stereo samples of cd audio at the shm->speed sample rate into
-	outbuf.  Need to volume adjust and then "mix" with outbuf (i.e. just add to it) */
-void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf)
-{
-	static int curp = 0;
-	double a440_period = (double)shm->speed / 440.0;
-
-	for(int i = 0; i < count; i++, curp++)
-	{
-		// just a sine wave for now, period of A440
-		double omega = fmod((double)curp, a440_period);
-		double amp = sin(omega);
-		int oval = (int)(amp * 32768.0);
-
-		outbuf[i].left += oval;
-		outbuf[i].right += oval;
-	}	
-}
-
 #include "include/nogg.h"
 
 static int cur_track = -1;
@@ -529,6 +510,7 @@ void CDAudio_Play(byte track, qboolean looping)
 	}
 
 	is_playing = true;
+	is_looping = looping;
 	cur_track = track;
 
 	fprintf(stderr, "CDAudio_Play: loaded %s\n", fname);
@@ -569,4 +551,66 @@ void CDAudio_Shutdown(void)
 void CDAudio_Update(void)
 {
 	//fprintf(stderr, "CDAudio_Update\n");
+}
+
+// aim to keep the same as PAINTBUFFER_SIZE for efficiency
+#define nsamps 512
+/* called to output "count" stereo samples of cd audio at the shm->speed sample rate into
+	outbuf.  Need to volume adjust and then "mix" with outbuf (i.e. just add to it) */
+void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf)
+{
+	static int16_t vbuf[nsamps * 2 * 4];	// 2 channels, expect scaling 44100/11025 = 4
+
+	if(!is_playing)
+		return;
+	if(!vctx)
+		return;
+
+	int outp = 0;
+	int rate = vorbis_rate(vctx);
+	int skip = rate / shm->speed;
+	if(skip == 0) skip = 1;
+	int chan = vorbis_channels(vctx);
+
+	while(count > 0)
+	{
+		int to_read = count * chan * skip;
+		if(to_read > nsamps*2*4)
+		{
+			to_read = nsamps*2*4;
+		}
+		//fprintf(stderr, "count: %d, chan: %d, skip: %d, to_read: %d\n", count, chan, skip, to_read);
+		vorbis_error_t verr = VORBIS_NO_ERROR;
+		int nread = vorbis_read_int16(vctx, vbuf, to_read, &verr);
+		for(int i = 0; i < nread; i += (skip * chan), outp++, count--)
+		{
+			if(!count) break;
+			
+			int lchan = (int)vbuf[i];
+			int rchan = chan >= 2 ? (int)vbuf[i+1] : lchan;
+
+			//lchan *= 4;
+			//rchan *= 4;
+
+			//outbuf[outp].left += lchan;
+			//outbuf[outp].right += rchan;
+
+			outbuf[outp].left = lchan *2;
+			outbuf[outp].right = rchan *2;
+		}
+		if(verr == VORBIS_ERROR_STREAM_END)
+		{
+			if(is_looping)
+				vorbis_seek(vctx, 0);
+			else
+			{
+				is_playing = false;
+				return;
+			}
+		}
+		else if(verr != VORBIS_NO_ERROR)
+		{
+			fprintf(stderr, "nogg: error %d\n", (int)verr);
+		}
+	}
 }
