@@ -433,3 +433,157 @@ void SNDDMA_Shutdown(void)
 void SNDDMA_Submit(void)
 {
 }
+
+#include "include/nogg.h"
+
+static int cur_track = -1;
+qboolean is_playing = false;
+qboolean is_looping = false;
+vorbis_t *vctx = NULL;
+
+
+int CDAudio_Init(void)
+{
+	fprintf(stderr, "CDAudio_Init\n");
+	return 0;
+}
+
+void CDAudio_Play(byte track, qboolean looping)
+{
+	fprintf(stderr, "CDAudio_Play(%u, %u)\n", (unsigned int)track, (unsigned int)looping);
+	if(track == cur_track)
+	{
+		is_playing = true;
+		is_looping = looping;
+		return;
+	}
+
+	if(vctx)
+	{
+		vorbis_close(vctx);
+		vctx = NULL;
+		is_playing = false;
+	}
+	if(is_playing)
+	{
+		is_playing = false;
+	}
+
+	// load id1/music/track%d.ogg
+	char fname[256];
+	snprintf(fname, 255, "id1/music/track%02u.ogg", (unsigned int)track);
+	fname[255] = 0;
+
+	vorbis_error_t verr;
+	vctx = vorbis_open_file(fname, VORBIS_OPTION_READ_INT16_ONLY, &verr);
+	if(!vctx)
+	{
+		fprintf(stderr, "CDAudio_Play: couldn't open %s: %d\n", fname, (int)verr);
+		return;
+	}
+
+	is_playing = true;
+	is_looping = looping;
+	cur_track = track;
+
+	fprintf(stderr, "CDAudio_Play: loaded %s\n", fname);
+}
+
+void CDAudio_Stop(void)
+{
+	fprintf(stderr, "CDAudio_Stop\n");
+	is_playing = false;
+	// TODO
+}
+
+void CDAudio_Pause(void)
+{
+	fprintf(stderr, "CDAudio_Pause\n");
+	is_playing = false;
+	// TODO
+}
+
+void CDAudio_Resume(void)
+{
+	fprintf(stderr, "CDAudio_Resume\n");
+	// TODO
+}
+
+void CDAudio_Shutdown(void)
+{
+	fprintf(stderr, "CDAudio_Shutdown\n");
+
+	if(vctx)
+	{
+		vorbis_close(vctx);
+		vctx = NULL;
+		is_playing = false;
+	}
+}
+
+void CDAudio_Update(void)
+{
+	//fprintf(stderr, "CDAudio_Update\n");
+}
+
+// aim to keep the same as PAINTBUFFER_SIZE for efficiency
+#define nsamps 512
+/* called to output "count" stereo samples of cd audio at the shm->speed sample rate into
+	outbuf.  Need to volume adjust and then "mix" with outbuf (i.e. just add to it) */
+void CD_PaintChannelFrom16 (int count, portable_samplepair_t *outbuf)
+{
+	static int16_t vbuf[nsamps * 2 * 4];	// 2 channels, expect scaling 44100/11025 = 4
+
+	if(!is_playing)
+		return;
+	if(!vctx)
+		return;
+
+	int outp = 0;
+	int rate = vorbis_rate(vctx);
+	int skip = rate / shm->speed;
+	if(skip == 0) skip = 1;
+	int chan = vorbis_channels(vctx);
+
+	while(count > 0)
+	{
+		int to_read = count * chan * skip;
+		if(to_read > nsamps*2*4)
+		{
+			to_read = nsamps*2*4;
+		}
+		//fprintf(stderr, "count: %d, chan: %d, skip: %d, to_read: %d\n", count, chan, skip, to_read);
+		vorbis_error_t verr = VORBIS_NO_ERROR;
+		int nread = vorbis_read_int16(vctx, vbuf, to_read, &verr);
+		for(int i = 0; i < nread; i += (skip * chan), outp++, count--)
+		{
+			if(!count) break;
+			
+			int lchan = (int)vbuf[i];
+			int rchan = chan >= 2 ? (int)vbuf[i+1] : lchan;
+
+			//lchan *= 4;
+			//rchan *= 4;
+
+			//outbuf[outp].left += lchan;
+			//outbuf[outp].right += rchan;
+
+			outbuf[outp].left = lchan *2;
+			outbuf[outp].right = rchan *2;
+		}
+		if(verr == VORBIS_ERROR_STREAM_END)
+		{
+			if(is_looping)
+				vorbis_seek(vctx, 0);
+			else
+			{
+				is_playing = false;
+				return;
+			}
+		}
+		else if(verr != VORBIS_NO_ERROR)
+		{
+			fprintf(stderr, "nogg: error %d\n", (int)verr);
+		}
+	}
+}
