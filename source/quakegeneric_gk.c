@@ -241,7 +241,7 @@ void QG_GetJoyAxes(float *axes)
 	GK_GetJoystickAxes(&x, &y);
 	GK_GetTiltAxes(&r, &u);
 	joy_axes[QUAKEGENERIC_JOY_AXIS_X] = (float)x / 32768.0f;
-	joy_axes[QUAKEGENERIC_JOY_AXIS_Y] = (float)y / 32768.0f;
+	joy_axes[QUAKEGENERIC_JOY_AXIS_Y] = (float)-y / 32768.0f;
 	joy_axes[QUAKEGENERIC_JOY_AXIS_R] = (float)r / 32768.0f;
 	joy_axes[QUAKEGENERIC_JOY_AXIS_U] = (float)u / 32768.0f;
 	memcpy(axes, joy_axes, sizeof(joy_axes));
