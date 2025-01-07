@@ -25,6 +25,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 #define JOY_ABSOLUTE_AXIS	0x00000000		// control like a joystick
 #define JOY_RELATIVE_AXIS	0x00000010		// control like a mouse, spinner, trackball
+#define JOY_ACTUAL_VAL		0x00000020		// use the actual (scaled) value of the input
 
 enum _ControlList
 {
@@ -160,22 +161,22 @@ void Joy_AdvancedUpdate_f (void)
 		// data supplied by user via joy_axisn cvars
 		dwTemp = (int) joy_advaxisx.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_X] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_X] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_X] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 		dwTemp = (int) joy_advaxisy.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_Y] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_Y] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_Y] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 		dwTemp = (int) joy_advaxisz.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_Z] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_Z] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_Z] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 		dwTemp = (int) joy_advaxisr.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_R] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_R] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_R] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 		dwTemp = (int) joy_advaxisu.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_U] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_U] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_U] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 		dwTemp = (int) joy_advaxisv.value;
 		dwAxisMap[QUAKEGENERIC_JOY_AXIS_V] = dwTemp & 0x0000000f;
-		dwControlMap[QUAKEGENERIC_JOY_AXIS_V] = dwTemp & JOY_RELATIVE_AXIS;
+		dwControlMap[QUAKEGENERIC_JOY_AXIS_V] = dwTemp & (JOY_RELATIVE_AXIS | JOY_ACTUAL_VAL);
 	}
 }
 
@@ -293,6 +294,11 @@ void IN_JoyMove (usercmd_t *cmd)
 					if(dwControlMap[i] == JOY_ABSOLUTE_AXIS)
 					{
 						cl.viewangles[PITCH] += (fAxisValue * joy_pitchsensitivity.value) * aspeed * cl_pitchspeed.value;
+					}
+					else if(dwControlMap[i] == JOY_ACTUAL_VAL)
+					{
+						// clipped later to [-70,80]
+						cl.viewangles[PITCH] = fAxisValue * joy_pitchsensitivity.value * 90.0;
 					}
 					else
 					{
