@@ -288,7 +288,7 @@ void IN_JoyMove (usercmd_t *cmd)
 		case AxisLook:
 			if (in_mlook.state & 1)
 			{
-				if (fabs(fAxisValue) > joy_pitchthreshold.value)
+				if (fabs(fAxisValue) > joy_pitchthreshold.value || dwControlMap[i] == JOY_ACTUAL_VAL)
 				{
 					// pitch movement detected and pitch movement desired by user
 					if(dwControlMap[i] == JOY_ABSOLUTE_AXIS)
@@ -298,7 +298,23 @@ void IN_JoyMove (usercmd_t *cmd)
 					else if(dwControlMap[i] == JOY_ACTUAL_VAL)
 					{
 						// clipped later to [-70,80]
-						cl.viewangles[PITCH] = fAxisValue * joy_pitchsensitivity.value * 90.0;
+						if(fabs(fAxisValue) < joy_pitchthreshold.value)
+							cl.viewangles[PITCH] = 0.0;
+						else
+						{
+							// have it so there is not a sudden jump from 0 to joy_pitchthreshold
+							if(fAxisValue > 0.0f)
+							{
+								fAxisValue -= joy_pitchthreshold.value;
+								fAxisValue /= (1.0f - joy_pitchthreshold.value);
+							}
+							else
+							{
+								fAxisValue += joy_pitchthreshold.value;
+								fAxisValue /= (1.0f - joy_pitchthreshold.value);
+							}
+							cl.viewangles[PITCH] = fAxisValue * joy_pitchsensitivity.value * 90.0;
+						}
 					}
 					else
 					{
